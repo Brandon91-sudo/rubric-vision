@@ -2,6 +2,7 @@ import express from 'express';
 import cors from 'cors';
 import dotenv from 'dotenv';
 import Anthropic from '@anthropic-ai/sdk';
+import ExcelJS from 'exceljs';
 import fs from 'fs/promises';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -129,13 +130,17 @@ app.post('/api/classify', async (req, res) => {
 
     for await (const chunk of stream) {
       if (chunk.type === 'content_block_delta' && chunk.delta.type === 'text_delta') {
-        res.write(`data: ${JSON.stringify({ text: chunk.delta.text })}\n\n`);
+        const payload = JSON.stringify({ text: chunk.delta.text });
+        console.log('[SSE send]', payload);
+        res.write(`data: ${payload}\n\n`);
       }
     }
 
+    console.log('[SSE send] [DONE]');
     res.write('data: [DONE]\n\n');
     res.end();
   } catch (err) {
+    console.error('[/api/classify] error:', err.message);
     if (!res.headersSent) {
       res.status(500).json({ error: err.message });
     } else {
@@ -183,13 +188,17 @@ app.post('/api/followup', async (req, res) => {
 
     for await (const chunk of stream) {
       if (chunk.type === 'content_block_delta' && chunk.delta.type === 'text_delta') {
-        res.write(`data: ${JSON.stringify({ text: chunk.delta.text })}\n\n`);
+        const payload = JSON.stringify({ text: chunk.delta.text });
+        console.log('[SSE send followup]', payload);
+        res.write(`data: ${payload}\n\n`);
       }
     }
 
+    console.log('[SSE send followup] [DONE]');
     res.write('data: [DONE]\n\n');
     res.end();
   } catch (err) {
+    console.error('[/api/followup] error:', err.message);
     if (!res.headersSent) {
       res.status(500).json({ error: err.message });
     } else {
@@ -253,6 +262,107 @@ Respond with JSON only — no markdown fences:
     res.json(JSON.parse(jsonText));
   } catch (err) {
     res.status(500).json({ error: err.message });
+  }
+});
+
+// POST /api/export  — builds an XLSX workbook with embedded image thumbnails
+app.post('/api/export', async (req, res) => {
+  const { items } = req.body;
+  if (!Array.isArray(items) || items.length === 0) {
+    return res.status(400).json({ error: 'items array is required' });
+  }
+
+  try {
+    const workbook = new ExcelJS.Workbook();
+    workbook.creator = 'Rubric Vision';
+    workbook.created = new Date();
+
+    const sheet = workbook.addWorksheet('Classifications', {
+      views: [{ state: 'frozen', ySplit: 1 }],
+    });
+
+    sheet.columns = [
+      { header: 'Image',      key: 'image',      width: 22  },
+      { header: 'Timestamp',  key: 'timestamp',  width: 13  },
+      { header: 'Rubric',     key: 'rubric',     width: 30  },
+      { header: 'Category',   key: 'category',   width: 26  },
+      { header: 'Confidence', key: 'confidence', width: 12  },
+      { header: 'Reasoning',  key: 'reasoning',  width: 62  },
+      { header: 'Flags',      key: 'flags',      width: 42  },
+    ];
+
+    // Style header row
+    const headerRow = sheet.getRow(1);
+    headerRow.height = 20;
+    headerRow.eachCell(cell => {
+      cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF4F46E5' } };
+      cell.font = { bold: true, color: { argb: 'FFFFFFFF' }, size: 11 };
+      cell.alignment = { vertical: 'middle' };
+    });
+
+    for (let i = 0; i < items.length; i++) {
+      const item = items[i];
+      const rowNum = i + 2;
+
+      const row = sheet.addRow({
+        image:      '',
+        timestamp:  item.timestamp ?? '',
+        rubric:     item.rubricName ?? '',
+        category:   item.result?.category ?? '',
+        confidence: item.result?.confidence != null
+          ? `${Math.round(item.result.confidence * 100)}%` : '',
+        reasoning:  item.result?.reasoning ?? '',
+        flags:      Array.isArray(item.result?.flags) ? item.result.flags.join('; ') : '',
+      });
+
+      // 100px thumbnail + padding; 80pt ≈ 107px at 96 DPI
+      row.height = 80;
+      row.getCell('reasoning').alignment = { wrapText: true, vertical: 'top' };
+      row.getCell('flags').alignment     = { wrapText: true, vertical: 'top' };
+      row.getCell('timestamp').alignment = { vertical: 'top' };
+      row.getCell('rubric').alignment    = { vertical: 'top' };
+      row.getCell('category').alignment  = { vertical: 'top' };
+      row.getCell('confidence').alignment = { horizontal: 'center', vertical: 'top' };
+      row.getCell('image').alignment     = { horizontal: 'center', vertical: 'middle' };
+
+      // Zebra stripe
+      if (i % 2 === 1) {
+        row.eachCell(cell => {
+          cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF8FAFC' } };
+        });
+      }
+
+      if (item.thumbnailBase64) {
+        try {
+          const imageId = workbook.addImage({
+            base64: item.thumbnailBase64,
+            extension: 'jpeg',
+          });
+          sheet.addImage(imageId, {
+            tl: { col: 0, row: rowNum - 1 },
+            ext: { width: 100, height: 100 },
+            editAs: 'oneCell',
+          });
+        } catch (imgErr) {
+          console.warn(`[/api/export] skipping image for row ${rowNum}:`, imgErr.message);
+        }
+      }
+    }
+
+    res.setHeader(
+      'Content-Type',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    );
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="rubric-vision-${new Date().toISOString().slice(0, 10)}.xlsx"`
+    );
+
+    await workbook.xlsx.write(res);
+    res.end();
+  } catch (err) {
+    console.error('[/api/export] error:', err.message);
+    if (!res.headersSent) res.status(500).json({ error: err.message });
   }
 });
 

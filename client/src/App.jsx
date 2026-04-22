@@ -4,6 +4,22 @@ import RubricPicker from './components/RubricPicker.jsx';
 import ResultPanel from './components/ResultPanel.jsx';
 import HistoryPanel from './components/HistoryPanel.jsx';
 
+function resizeToThumbnail(dataUrl, maxPx = 100) {
+  return new Promise(resolve => {
+    const img = new Image();
+    img.onload = () => {
+      const scale = Math.min(maxPx / img.width, maxPx / img.height, 1);
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.round(img.width * scale);
+      canvas.height = Math.round(img.height * scale);
+      canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+      resolve(canvas.toDataURL('image/jpeg', 0.8).split(',')[1]);
+    };
+    img.onerror = () => resolve(null);
+    img.src = dataUrl;
+  });
+}
+
 function parseResultJson(text) {
   // Walk backwards through `}` occurrences to find the outermost complete JSON object
   let idx = text.lastIndexOf('}');
@@ -27,30 +43,54 @@ async function consumeSSE(response, onToken) {
   let buffer = '';
   let fullText = '';
 
+  // Returns 'DONE' to signal stream end, throws on server errors, null otherwise.
+  function handleLine(line) {
+    if (!line.startsWith('data: ')) return null;
+    const payload = line.slice(6).trim();
+
+    console.log('[SSE recv]', JSON.stringify(payload));
+
+    if (!payload) return null;          // skip empty data: lines
+    if (payload === '[DONE]') return 'DONE';
+
+    let parsed;
+    try {
+      parsed = JSON.parse(payload);
+    } catch (e) {
+      console.warn('[SSE] parse error — raw payload:', JSON.stringify(payload), '—', e.message);
+      return null;                      // skip malformed chunk, keep going
+    }
+
+    // Server-side error: propagate so caller can surface it
+    if (parsed.error) throw new Error(parsed.error);
+
+    if (parsed.text) {
+      fullText += parsed.text;
+      onToken(fullText);
+    }
+    return null;
+  }
+
   while (true) {
     const { done, value } = await reader.read();
     if (done) break;
 
     buffer += decoder.decode(value, { stream: true });
     const lines = buffer.split('\n');
-    buffer = lines.pop(); // keep incomplete trailing line
+    buffer = lines.pop(); // retain incomplete trailing line
 
     for (const line of lines) {
-      if (!line.startsWith('data: ')) continue;
-      const payload = line.slice(6).trim();
-      if (payload === '[DONE]') return fullText;
-      try {
-        const { text, error } = JSON.parse(payload);
-        if (error) throw new Error(error);
-        if (text) {
-          fullText += text;
-          onToken(fullText);
-        }
-      } catch {
-        /* ignore malformed chunk */
-      }
+      if (handleLine(line) === 'DONE') return fullText;
     }
   }
+
+  // Flush anything left in the buffer after the stream closes.
+  // Handles the case where the final data: [DONE] arrived without a trailing \n.
+  if (buffer.trim()) {
+    console.log('[SSE] flushing end-of-stream buffer:', JSON.stringify(buffer.trim()));
+    handleLine(buffer.trim());
+  }
+
   return fullText;
 }
 
@@ -69,6 +109,7 @@ export default function App() {
   const [gradeResult, setGradeResult] = useState(null);
 
   const [history, setHistory] = useState([]);
+  const [isExporting, setIsExporting] = useState(false);
 
   useEffect(() => {
     fetch('/api/rubrics')
@@ -198,6 +239,47 @@ export default function App() {
     }
   }, [result, image, selectedRubricId]);
 
+  const exportXlsx = useCallback(async () => {
+    if (history.length === 0 || isExporting) return;
+    setIsExporting(true);
+    try {
+      const items = await Promise.all(
+        history.map(async item => {
+          let thumbnailBase64 = null;
+          if (item.imagePreview) {
+            thumbnailBase64 = await resizeToThumbnail(item.imagePreview);
+          }
+          return { ...item, thumbnailBase64 };
+        })
+      );
+
+      const response = await fetch('/api/export', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ items }),
+      });
+
+      if (!response.ok) {
+        const err = await response.json().catch(() => ({ error: 'Export failed' }));
+        throw new Error(err.error || 'Export failed');
+      }
+
+      const blob = await response.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `rubric-vision-${new Date().toISOString().slice(0, 10)}.xlsx`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      alert(`Export failed: ${err.message}`);
+    } finally {
+      setIsExporting(false);
+    }
+  }, [history, isExporting]);
+
   function loadFromHistory(item) {
     setSelectedRubricId(item.rubricId);
     setResult(item.result);
@@ -238,10 +320,11 @@ export default function App() {
         </div>
       </header>
 
-      {/* Main layout */}
-      <main className="flex-1 grid grid-cols-[320px_1fr_280px] gap-4 p-4 max-h-[calc(100vh-65px)] overflow-hidden">
+      {/* Main layout — h forces a fixed height so each column's overflow-y-auto activates;
+           min-h-0 on each column prevents grid children from expanding past their track */}
+      <main className="grid grid-cols-[320px_1fr_280px] gap-4 p-4 h-[calc(100vh-65px)] overflow-hidden">
         {/* Left — image input */}
-        <aside className="flex flex-col gap-4 overflow-y-auto">
+        <aside className="flex flex-col gap-4 overflow-y-auto min-h-0">
           <section className="rounded-2xl border border-slate-200 bg-white p-4">
             <h2 className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-3">Image</h2>
             <ImageInput image={image} onImage={handleNewImage} />
@@ -249,7 +332,7 @@ export default function App() {
         </aside>
 
         {/* Center — controls + results */}
-        <section className="flex flex-col gap-4 overflow-y-auto">
+        <section className="flex flex-col gap-4 overflow-y-auto min-h-0">
           <div className="rounded-2xl border border-slate-200 bg-white p-4">
             <RubricPicker
               rubrics={rubrics}
@@ -282,10 +365,23 @@ export default function App() {
         </section>
 
         {/* Right — history */}
-        <aside className="flex flex-col gap-2 overflow-y-auto">
-          <div className="rounded-2xl border border-slate-200 bg-white p-4 flex-1">
-            <h2 className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-3">History</h2>
-            <HistoryPanel history={history} onSelect={loadFromHistory} />
+        <aside className="flex flex-col gap-2 overflow-y-auto min-h-0">
+          <div className="rounded-2xl border border-slate-200 bg-white p-4 flex flex-col min-h-0 flex-1">
+            <div className="flex items-center justify-between mb-3">
+              <h2 className="text-xs font-semibold text-slate-500 uppercase tracking-wide">History</h2>
+              {history.length > 0 && (
+                <button
+                  onClick={exportXlsx}
+                  disabled={isExporting}
+                  className="text-xs bg-emerald-600 hover:bg-emerald-700 disabled:bg-emerald-300 text-white font-semibold px-2.5 py-1 rounded-lg transition-colors"
+                >
+                  {isExporting ? 'Exporting…' : 'Export XLSX'}
+                </button>
+              )}
+            </div>
+            <div className="overflow-y-auto min-h-0 flex-1">
+              <HistoryPanel history={history} onSelect={loadFromHistory} />
+            </div>
           </div>
         </aside>
       </main>
