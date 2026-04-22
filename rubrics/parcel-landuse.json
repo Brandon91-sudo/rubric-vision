@@ -1,0 +1,108 @@
+{
+  "name": "Parcel Land Use Classification",
+  "description": "Classifies aerial imagery of land parcels into standard land use categories used in property assessment and urban planning.",
+  "categories": [
+    {
+      "id": "residential",
+      "label": "Residential",
+      "signals": [
+        "single-family homes with visible rooflines and yards",
+        "residential driveways and attached or detached garages",
+        "residential street patterns with cul-de-sacs or grid blocks",
+        "private backyards, fences, decks, or swimming pools",
+        "landscaped lawns and ornamental trees"
+      ],
+      "edge_cases": [
+        "duplex or triplex with shared driveway → still residential",
+        "HOA-managed townhomes with small lots → residential",
+        "home with small detached workshop → residential, not industrial"
+      ]
+    },
+    {
+      "id": "commercial",
+      "label": "Commercial",
+      "signals": [
+        "large surface parking lots with painted stalls",
+        "retail strip malls or big-box store footprints",
+        "loading docks, delivery bays, or freight access",
+        "visible commercial signage or rooftop HVAC equipment",
+        "drive-through lanes or canopied fuel stations"
+      ],
+      "edge_cases": [
+        "strip mall with medical offices → commercial",
+        "car dealership with large paved lot → commercial",
+        "restaurant with small parking → commercial, not mixed-use"
+      ]
+    },
+    {
+      "id": "industrial",
+      "label": "Industrial",
+      "signals": [
+        "large warehouse or manufacturing building footprints",
+        "rail spurs, intermodal yards, or large truck courts",
+        "outdoor storage yards, equipment lots, or tank farms",
+        "smokestacks, silos, conveyors, or industrial rooftop equipment",
+        "minimal landscaping, fenced perimeters"
+      ],
+      "edge_cases": [
+        "self-storage facility → industrial, not commercial",
+        "utility substation → infrastructure, not industrial",
+        "distribution center with office portion → industrial"
+      ]
+    },
+    {
+      "id": "vacant",
+      "label": "Vacant / Undeveloped",
+      "signals": [
+        "absence of permanent structures on majority of parcel",
+        "bare soil, natural vegetation, or unmaintained grass",
+        "no visible driveway, paved access, or utility connections",
+        "lot boundaries visible without landscape development",
+        "may contain small ancillary structures (sheds, fences) but no primary building"
+      ],
+      "edge_cases": [
+        "construction site with graded soil but no buildings → vacant",
+        "parcel with demolished structure showing foundation → vacant with flag",
+        "agricultural use with crops → NOT vacant, classify as agricultural"
+      ]
+    },
+    {
+      "id": "mixed-use",
+      "label": "Mixed-Use",
+      "signals": [
+        "ground-floor commercial with residential floors above",
+        "live-work units or artist lofts in urban infill",
+        "street-level storefronts with rooftop or upper-floor residential",
+        "urban main-street pattern with retail at grade",
+        "structured parking shared between residential and commercial uses"
+      ],
+      "edge_cases": [
+        "purely residential with home-based business → residential",
+        "commercial building with caretaker apartment → commercial",
+        "hotel with retail → commercial, not mixed-use"
+      ]
+    },
+    {
+      "id": "infrastructure",
+      "label": "Infrastructure / Institutional",
+      "signals": [
+        "utility substations, water treatment facilities, or power plants",
+        "roads, highway interchanges, bridges, or rail corridors",
+        "schools, hospitals, or government building campuses",
+        "parks, athletic fields, or maintained open space",
+        "airports, helipads, or transit yards"
+      ],
+      "edge_cases": [
+        "church with adjacent parking → infrastructure/institutional",
+        "fire station → infrastructure",
+        "private golf course → infrastructure, not vacant"
+      ]
+    }
+  ],
+  "output_schema": {
+    "category": "string — one of the category ids above",
+    "confidence": "number 0-1",
+    "reasoning": "string — step-by-step explanation of which signals were observed",
+    "flags": "array of strings — edge cases, ambiguities, or features needing human review"
+  }
+}

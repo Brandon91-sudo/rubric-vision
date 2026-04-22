@@ -1,0 +1,92 @@
+{
+  "name": "Property Condition (Aerial Assessment)",
+  "description": "Assesses the visible maintenance condition and development status of a property from aerial imagery. Used by acquisition teams, lenders, and assessors for preliminary desktop reviews before site visits.",
+  "categories": [
+    {
+      "id": "well-maintained",
+      "label": "Well-Maintained",
+      "signals": [
+        "clean, intact roofline with no visible sagging, missing sections, or patching",
+        "defined and maintained landscaping: edged lawn, trimmed trees, maintained driveway",
+        "driveway and hardscape in good condition, no visible cracking or overgrowth",
+        "consistent paint or siding condition visible on any exposed elevations",
+        "no visible exterior clutter, debris piles, or abandoned vehicles on property"
+      ],
+      "edge_cases": [
+        "minimal landscaping but otherwise pristine structure → well-maintained",
+        "pool or outbuilding clearly maintained → well-maintained",
+        "commercial property with clean roof and no debris → well-maintained"
+      ]
+    },
+    {
+      "id": "minor-deferred-maintenance",
+      "label": "Minor Deferred Maintenance",
+      "signals": [
+        "some visible roof discoloration, minor patching, or aging material",
+        "lawn or landscaping present but overgrown, unedged, or patchy",
+        "driveway shows minor cracking or fading without major failure",
+        "isolated exterior clutter or a single abandoned item visible",
+        "small outbuilding or fence showing deterioration while main structure appears intact"
+      ],
+      "edge_cases": [
+        "seasonal neglect (leaves, snow) rather than structural neglect → flag, still minor",
+        "otherwise well-kept property with one failing component → minor-deferred-maintenance",
+        "commercial property with aging but intact roof → minor-deferred-maintenance"
+      ]
+    },
+    {
+      "id": "significant-deferred-maintenance",
+      "label": "Significant Deferred Maintenance",
+      "signals": [
+        "visible roof deterioration: multiple patches, missing sections, sagging ridgeline",
+        "substantial overgrowth encroaching on structure or driveway",
+        "major hardscape failure: collapsed driveway sections, buckled paving",
+        "multiple debris piles, junk accumulation, or several abandoned vehicles",
+        "visible structural damage to outbuildings, fences, or secondary structures"
+      ],
+      "edge_cases": [
+        "large lot where rear portion is overgrown but front is maintained → flag, classify by main structure",
+        "commercial property with deteriorating parking lot but intact building → significant-deferred-maintenance",
+        "hoarder-adjacent exterior clutter → significant-deferred-maintenance"
+      ]
+    },
+    {
+      "id": "under-construction",
+      "label": "Under Construction / Active Development",
+      "signals": [
+        "exposed framing, foundation work, or unfinished structural elements visible",
+        "construction equipment, staging areas, or material stockpiles on site",
+        "disturbed soil, grading, or erosion control measures present",
+        "missing roof, open walls, or incomplete building envelope",
+        "construction fencing, temporary facilities, or contractor trailers on site"
+      ],
+      "edge_cases": [
+        "renovation of existing structure with partial demolition → under-construction",
+        "site cleared and graded but no structure started → under-construction",
+        "completed structure with landscaping not yet installed → under-construction, flag near-complete"
+      ]
+    },
+    {
+      "id": "recently-developed",
+      "label": "Recently Developed / New Construction",
+      "signals": [
+        "fresh roofing material with uniform color and no weathering",
+        "newly poured concrete or asphalt with clean edges",
+        "minimal mature vegetation; young trees, fresh sod, or exposed soil in planting areas",
+        "bright, unweathered exterior finishes or siding",
+        "new construction adjacent to undeveloped or recently subdivided parcels"
+      ],
+      "edge_cases": [
+        "recently renovated older structure with new roof → recently-developed, flag as rehab not new",
+        "newly constructed commercial building with landscaping not yet established → recently-developed",
+        "infill new construction in older neighborhood → recently-developed, flag context mismatch"
+      ]
+    }
+  ],
+  "output_schema": {
+    "category": "string — one of the category ids above",
+    "confidence": "number 0-1",
+    "reasoning": "string — step-by-step explanation of which aerial signals were observed and how they support the classification",
+    "flags": "array of strings — specific concerns, ambiguous signals, or items that should trigger an in-person inspection"
+  }
+}

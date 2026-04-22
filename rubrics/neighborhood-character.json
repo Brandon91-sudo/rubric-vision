@@ -1,0 +1,92 @@
+{
+  "name": "Neighborhood Character",
+  "description": "Classifies the broad character and development pattern of a neighborhood as seen from aerial imagery. Useful for market segmentation, planning studies, and investment screening.",
+  "categories": [
+    {
+      "id": "suburban",
+      "label": "Suburban Residential",
+      "signals": [
+        "uniform single-family lot sizes arranged in curvilinear or grid street patterns",
+        "attached or detached garages dominant, driveways visible on most lots",
+        "consistent front-yard setbacks and landscaped lawns",
+        "low-density development with significant green space between structures",
+        "cul-de-sacs, loop roads, or collector streets typical of post-WWII subdivision design"
+      ],
+      "edge_cases": [
+        "newer master-planned community with sidewalks and pocket parks → suburban",
+        "small-lot infill in older suburb → suburban, flag density shift",
+        "mobile home park with regular rows → suburban, flag as manufactured housing"
+      ]
+    },
+    {
+      "id": "urban-core",
+      "label": "Urban Core / Dense Urban",
+      "signals": [
+        "tight grid street pattern with minimal setbacks",
+        "mixed building types — residential, commercial, institutional — on same block",
+        "rooftop HVAC equipment, mechanical penthouses, or flat commercial rooflines",
+        "structured parking garages or no visible surface parking",
+        "high lot coverage; little to no front or side yard space"
+      ],
+      "edge_cases": [
+        "downtown with surface lots (vacancy/disinvestment) → urban-core, flag underutilization",
+        "urban renewal superblock with towers-in-park → urban-core",
+        "historic district with preserved street wall → urban-core"
+      ]
+    },
+    {
+      "id": "rural",
+      "label": "Rural / Agricultural",
+      "signals": [
+        "large undivided parcels with agricultural fields, pastures, or orchards",
+        "sparse road network; long distances between structures",
+        "farmstead clusters: main house, outbuildings, grain bins, or barns",
+        "natural features (streams, woodlands, wetlands) dominating the landscape",
+        "minimal impervious surface; gravel or unpaved roads common"
+      ],
+      "edge_cases": [
+        "exurban ranchette subdivision (2-5 acre lots) → rural, flag as transitional",
+        "industrial farm with large buildings → rural, flag as agro-industrial",
+        "rural hamlet or crossroads village → rural with flag for settlement node"
+      ]
+    },
+    {
+      "id": "industrial-corridor",
+      "label": "Industrial / Logistics Corridor",
+      "signals": [
+        "large warehouse or manufacturing footprints occupying full blocks",
+        "truck courts, loading docks, rail spurs, or intermodal yards",
+        "outdoor storage: equipment, containers, raw materials, scrap",
+        "minimal landscaping; large expanses of paved surface",
+        "fenced perimeters, security lighting structures visible"
+      ],
+      "edge_cases": [
+        "business park with office buildings and light industrial → industrial-corridor",
+        "utility campus (power plant, water treatment) → industrial-corridor, flag as infrastructure",
+        "flex space park with small bays → industrial-corridor"
+      ]
+    },
+    {
+      "id": "transitional",
+      "label": "Transitional / Mixed-Development Zone",
+      "signals": [
+        "visible contrast between old and new construction on adjacent parcels",
+        "mix of residential, commercial, and vacant lots within same block face",
+        "evidence of demolition or construction activity on multiple sites",
+        "varying lot sizes and building scales suggesting incremental redevelopment",
+        "incompatible uses adjacent: single-family homes next to light industrial or retail"
+      ],
+      "edge_cases": [
+        "gentrifying neighborhood with new infill next to older stock → transitional",
+        "commercial strip with residential behind → transitional",
+        "edge of downtown with surface parking and vacant land → transitional"
+      ]
+    }
+  ],
+  "output_schema": {
+    "category": "string — one of the category ids above",
+    "confidence": "number 0-1",
+    "reasoning": "string — step-by-step explanation referencing specific aerial signals observed",
+    "flags": "array of strings — notable anomalies, mixed signals, or features warranting human review"
+  }
+}
