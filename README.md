@@ -4,7 +4,7 @@ A Claude-powered visual analyst that applies swappable rubrics to any image.
 
 ---
 
-<!-- DEMO VIDEO GOES HERE -->
+https://github.com/Brandon91-sudo/rubric-vision/raw/main/demo.mp4
 
 ---
 
