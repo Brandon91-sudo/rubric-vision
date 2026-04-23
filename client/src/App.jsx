@@ -327,7 +327,17 @@ export default function App() {
         <aside className="flex flex-col gap-4 overflow-y-auto min-h-0">
           <section className="rounded-2xl border border-slate-200 bg-white p-4">
             <h2 className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-3">Image</h2>
-            <ImageInput image={image} onImage={handleNewImage} />
+            <ImageInput
+              image={image}
+              onImage={handleNewImage}
+              onSampleLoad={rubricId => {
+                setSelectedRubricId(rubricId);
+                setResult(null);
+                setGradeResult(null);
+                setStreamedText('');
+                setConversationHistory([]);
+              }}
+            />
           </section>
         </aside>
 

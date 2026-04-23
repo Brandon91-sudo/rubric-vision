@@ -11,7 +11,18 @@ import sharp from 'sharp';
 dotenv.config();
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const RUBRICS_DIR = path.join(__dirname, '..', 'rubrics');
+const RUBRICS_DIR  = path.join(__dirname, '..', 'rubrics');
+const SAMPLES_DIR  = path.join(__dirname, '..', 'sample-images');
+
+// Display names and suggested rubrics for each sample image
+const SAMPLE_META = {
+  'commercial-bigbox-retail-building':          { name: 'Big-Box Retail',          suggestedRubric: 'parcel-landuse'           },
+  'industrial-truck-trailer-storage-yard':      { name: 'Industrial Storage Yard',  suggestedRubric: 'neighborhood-character'   },
+  'institutional-campus-solar-covered-parking': { name: 'Institutional Campus',     suggestedRubric: 'parcel-landuse'           },
+  'rural-residential-wooded-parcel':            { name: 'Rural Wooded Parcel',      suggestedRubric: 'parcel-landuse'           },
+  'suburban-residential-single-family':         { name: 'Suburban Residential',     suggestedRubric: 'neighborhood-character'   },
+  'vacant-undeveloped-lot':                     { name: 'Vacant Lot',               suggestedRubric: 'parcel-landuse'           },
+};
 
 const app = express();
 app.use(cors());
@@ -85,6 +96,44 @@ app.get('/api/rubrics', async (req, res) => {
       )
     ).filter(Boolean);
     res.json(rubrics);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// GET /api/samples  — list available sample images with metadata
+app.get('/api/samples', async (req, res) => {
+  try {
+    const files = await fs.readdir(SAMPLES_DIR);
+    const samples = files
+      .filter(f => /\.(png|jpe?g)$/i.test(f))
+      .map(f => {
+        const id = f.replace(/\.(png|jpe?g)$/i, '');
+        const meta = SAMPLE_META[id] ?? { name: id, suggestedRubric: 'parcel-landuse' };
+        return { id, filename: f, ...meta };
+      });
+    res.json(samples);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// GET /api/samples/:id  — serve a sample image as base64 JSON
+app.get('/api/samples/:id', async (req, res) => {
+  try {
+    const id = req.params.id;
+    // Reject any path traversal attempts
+    if (/[/\\.]/.test(id)) return res.status(400).json({ error: 'Invalid id' });
+
+    const files = await fs.readdir(SAMPLES_DIR);
+    const filename = files.find(f => f.replace(/\.(png|jpe?g)$/i, '') === id);
+    if (!filename) return res.status(404).json({ error: 'Sample not found' });
+
+    const buffer = await fs.readFile(path.join(SAMPLES_DIR, filename));
+    const ext = path.extname(filename).toLowerCase();
+    const mimeType = ext === '.png' ? 'image/png' : 'image/jpeg';
+
+    res.json({ base64: buffer.toString('base64'), mimeType, filename });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

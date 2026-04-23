@@ -1,11 +1,20 @@
-import React, { useRef, useState } from 'react';
+import React, { useRef, useState, useEffect } from 'react';
 
 const MAX_BYTES = 5 * 1024 * 1024;
 
-export default function ImageInput({ image, onImage }) {
+export default function ImageInput({ image, onImage, onSampleLoad }) {
   const inputRef = useRef(null);
   const [dragging, setDragging] = useState(false);
   const [coordInput, setCoordInput] = useState('');
+  const [samples, setSamples] = useState([]);
+  const [loadingId, setLoadingId] = useState(null);
+
+  useEffect(() => {
+    fetch('/api/samples')
+      .then(r => r.json())
+      .then(setSamples)
+      .catch(() => {});
+  }, []);
 
   function processFile(file) {
     if (!file) return;
@@ -20,7 +29,6 @@ export default function ImageInput({ image, onImage }) {
     const reader = new FileReader();
     reader.onload = e => {
       const dataUrl = e.target.result;
-      // Strip the data:image/...;base64, prefix to get raw base64
       const base64 = dataUrl.split(',')[1];
       onImage({ base64, previewUrl: dataUrl, name: file.name });
     };
@@ -30,26 +38,38 @@ export default function ImageInput({ image, onImage }) {
   function onDrop(e) {
     e.preventDefault();
     setDragging(false);
-    const file = e.dataTransfer.files[0];
-    processFile(file);
+    processFile(e.dataTransfer.files[0]);
+  }
+
+  async function loadSample(sample) {
+    if (loadingId) return;
+    setLoadingId(sample.id);
+    try {
+      const res = await fetch(`/api/samples/${sample.id}`);
+      if (!res.ok) throw new Error('Failed to load sample');
+      const { base64, mimeType, filename } = await res.json();
+      const dataUrl = `data:${mimeType};base64,${base64}`;
+      const imgObj = { base64, previewUrl: dataUrl, name: filename };
+      onImage(imgObj);
+      onSampleLoad?.(sample.suggestedRubric);
+    } catch (e) {
+      console.error('[sample]', e.message);
+    } finally {
+      setLoadingId(null);
+    }
   }
 
   function openArcGIS() {
     const raw = coordInput.trim();
-    if (!raw) {
-      alert('Enter coordinates as: lat, lon');
-      return;
-    }
+    if (!raw) { alert('Enter coordinates as: lat, lon'); return; }
     const match = raw.match(/^(-?\d+\.?\d*)[,\s]+(-?\d+\.?\d*)$/);
-    if (!match) {
-      alert('Format: lat, lon  (e.g. 37.7749, -122.4194)');
-      return;
-    }
+    if (!match) { alert('Format: lat, lon  (e.g. 37.7749, -122.4194)'); return; }
     const lat = parseFloat(match[1]);
     const lon = parseFloat(match[2]);
-    // ArcGIS Map Viewer expects center=lon,lat
-    const url = `https://www.arcgis.com/apps/mapviewer/index.html?center=${lon},${lat}&level=19`;
-    window.open(url, '_blank', 'noopener,noreferrer');
+    window.open(
+      `https://www.arcgis.com/apps/mapviewer/index.html?center=${lon},${lat}&level=19`,
+      '_blank', 'noopener,noreferrer'
+    );
   }
 
   return (
@@ -92,13 +112,45 @@ export default function ImageInput({ image, onImage }) {
         <p className="text-xs text-slate-500 truncate text-center">{image.name}</p>
       )}
 
+      {/* Sample images */}
+      {samples.length > 0 && (
+        <div className="rounded-xl border border-slate-200 bg-white p-3">
+          <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-2">
+            Try a sample
+          </p>
+          <div className="grid grid-cols-2 gap-1.5">
+            {samples.map(s => (
+              <button
+                key={s.id}
+                onClick={() => loadSample(s)}
+                disabled={!!loadingId}
+                className={`text-left px-2.5 py-2 rounded-lg border text-xs font-medium transition-colors
+                  ${image?.name === s.filename
+                    ? 'border-indigo-400 bg-indigo-50 text-indigo-700'
+                    : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-indigo-300 hover:bg-indigo-50/50 hover:text-indigo-700'}
+                  disabled:opacity-50`}
+              >
+                {loadingId === s.id ? (
+                  <span className="flex items-center gap-1.5">
+                    <span className="inline-block w-1.5 h-1.5 rounded-full bg-indigo-400 animate-pulse" />
+                    Loading…
+                  </span>
+                ) : (
+                  s.name
+                )}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* ArcGIS Map Viewer helper */}
       <div className="rounded-xl border border-slate-200 bg-white p-3">
         <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-2">
           Open in Map Viewer
         </p>
         <p className="text-xs text-slate-400 mb-2">
-          Enter coordinates, navigate to the location, screenshot, then drag back above.
+          Enter coordinates, screenshot the location, drag back above.
         </p>
         <div className="flex gap-2">
           <input
